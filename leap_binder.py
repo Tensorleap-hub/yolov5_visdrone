@@ -192,15 +192,20 @@ def yolov5_loss_factory(num_anchors):
     fn_code = f'''
     @tensorleap_custom_loss("yolov5_loss")
     def yolov5_loss({all_args}):
+        # ComputeLoss sums the batch into one value, so score each sample on its own
+        # and return one loss per sample (a batch of 1 gives the same value as before).
         preds = [torch.from_numpy(p.astype(np.float32)) for p in [{preds_list}]]
-        gt = gt.squeeze(0)
-        mask = ~(gt == -1).any(axis=1)
-        # Filter out padding rows
-        gt = gt[mask]
-        gt_torch = torch.from_numpy(gt.astype(np.float32))
-        gt_torch = torch.cat([torch.zeros_like(gt_torch[:, 1]).unsqueeze(1), gt_torch], dim=1)
-        loss = yolov5_loss_compute(preds, gt_torch)[0]
-        return loss.numpy()
+        losses = []
+        for b in range(gt.shape[0]):
+            gt_b = gt[b]
+            mask = ~(gt_b == -1).any(axis=1)
+            # Filter out padding rows
+            gt_b = gt_b[mask]
+            gt_torch = torch.from_numpy(gt_b.astype(np.float32))
+            gt_torch = torch.cat([torch.zeros_like(gt_torch[:, 1]).unsqueeze(1), gt_torch], dim=1)
+            loss = yolov5_loss_compute([p[b:b + 1] for p in preds], gt_torch)[0]
+            losses.append(loss.numpy())
+        return np.concatenate(losses)
     '''
     local_ns = {}
     exec(textwrap.dedent(fn_code), globals(), local_ns)
