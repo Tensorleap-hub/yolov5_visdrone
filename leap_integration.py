@@ -3,7 +3,6 @@ import numpy as np
 from config import cfg
 
 from code_loader.contract.datasetclasses import PredictionTypeHandler
-from code_loader.plot_functions.visualize import visualize
 from code_loader.inner_leap_binder.leapbinder_decorators import tensorleap_load_model, tensorleap_integration_test
 from code_loader.contract.datasetclasses import PreprocessResponse, SamplePreprocessResponse
 import onnxruntime as ort
@@ -68,6 +67,11 @@ def integration_test(idx, subset):
     image_with_gt_bbox = gt_bb_decoder(x, gt)
 
     if plot_vis:
+        # imported here so evaluation workers don't load matplotlib; yolov5's utils.plots
+        # selects the Agg backend on first use, as it used to do at import
+        from utils.plots import matplotlib
+        matplotlib.get_backend()
+        from code_loader.plot_functions.visualize import visualize
         visualize(img_vis)
         visualize(image_with_pred_bbox)
         visualize(image_with_gt_bbox)

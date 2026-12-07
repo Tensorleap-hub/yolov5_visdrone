@@ -5,6 +5,7 @@ General utils
 
 import contextlib
 import glob
+import importlib
 import inspect
 import logging
 import math
@@ -28,7 +29,6 @@ from zipfile import ZipFile
 
 import cv2
 import numpy as np
-import pandas as pd
 import pkg_resources as pkg
 import torch
 import torchvision
@@ -50,7 +50,28 @@ FONT = 'Arial.ttf'  # https://ultralytics.com/assets/Arial.ttf
 
 torch.set_printoptions(linewidth=320, precision=5, profile='long')
 np.set_printoptions(linewidth=320, formatter={'float_kind': '{:11.5g}'.format})  # format short g, %precision=5
-pd.options.display.max_columns = 10
+
+
+class LazyModule:
+    # Imports a module on first attribute access, so worker processes that never plot or
+    # read CSVs don't pay for pandas/seaborn (imported here only by training/plotting code).
+    def __init__(self, name, setup=None):
+        self._lazy_name, self._lazy_setup, self._lazy_module = name, setup, None
+
+    def __getattr__(self, attr):
+        if self._lazy_module is None:
+            module = importlib.import_module(self._lazy_name)
+            if self._lazy_setup is not None:
+                self._lazy_setup(module)
+            self._lazy_module = module
+        return getattr(self._lazy_module, attr)
+
+
+def _pandas_setup(module):
+    module.options.display.max_columns = 10
+
+
+pd = LazyModule('pandas', _pandas_setup)
 cv2.setNumThreads(0)  # prevent OpenCV from multithreading (incompatible with PyTorch DataLoader)
 os.environ['NUMEXPR_MAX_THREADS'] = str(NUM_THREADS)  # NumExpr max threads
 os.environ['OMP_NUM_THREADS'] = '1' if platform.system() == 'darwin' else str(NUM_THREADS)  # OpenMP (PyTorch and SciPy)

@@ -3,7 +3,7 @@ import torch
 import numpy as np
 from pathlib import Path
 from models.experimental import attempt_load
-from ultralytics.utils.metrics import box_iou
+from utils.metrics import box_iou
 from leap_config import CONFIG, DATA_CONFIG, abs_path_from_root
 
 def add_noop_permute_to_outputs(onnx_path_in, onnx_path_out=None):

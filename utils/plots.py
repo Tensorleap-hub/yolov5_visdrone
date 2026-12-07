@@ -10,22 +10,29 @@ from pathlib import Path
 from urllib.error import URLError
 
 import cv2
-import matplotlib
-import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
-import seaborn as sn
 import torch
 from PIL import Image, ImageDraw, ImageFont
 
 from utils.general import (CONFIG_DIR, FONT, LOGGER, Timeout, check_font, check_requirements, clip_coords,
                            increment_path, is_ascii, threaded, try_except, xywh2xyxy, xyxy2xywh)
 from utils.metrics import fitness
+from utils.general import LazyModule, pd  # lazy pandas
+
+sn = LazyModule('seaborn')
 
 # Settings
 RANK = int(os.getenv('RANK', -1))
-matplotlib.rc('font', **{'size': 11})
-matplotlib.use('Agg')  # for writing to files only
+
+
+def _matplotlib_setup(module):
+    module.rc('font', **{'size': 11})
+    module.use('Agg')  # for writing to files only
+
+
+# matplotlib is imported (and set up as above) on first use only
+matplotlib = LazyModule('matplotlib', _matplotlib_setup)
+plt = LazyModule('matplotlib.pyplot', lambda module: matplotlib.get_backend())
 
 
 class Colors:

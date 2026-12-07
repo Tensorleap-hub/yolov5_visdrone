@@ -7,9 +7,18 @@ import math
 import warnings
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import numpy as np
 import torch
+
+
+class _LazyPyplot:
+    # pyplot from utils.plots, imported (with its font/backend setup) on first use only
+    def __getattr__(self, attr):
+        from utils.plots import plt as pyplot
+        return getattr(pyplot, attr)
+
+
+plt = _LazyPyplot()
 
 
 def fitness(x):
