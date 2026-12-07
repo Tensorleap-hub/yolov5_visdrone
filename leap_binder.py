@@ -1,6 +1,7 @@
 import cv2
 import torch
 import textwrap
+from collections import OrderedDict
 import numpy as np
 from config import cfg
 from typing import List
@@ -57,6 +58,28 @@ def preprocess_func_leap() -> List[PreprocessResponse]:
         responses.append(PreprocessResponse(data=dataset, length=(len(dataset))))
     return responses
 
+# The input encoder and the metadata of one sample both need the decoded, resized and
+# letterboxed image. Tensorleap runs a sample's encoders and metadata together in one
+# process, so a tiny cache keyed by the image file lets the second one skip the decode.
+# The cached tensors are never modified in place.
+_SAMPLE_CACHE_SIZE = 2
+_sample_cache = OrderedDict()
+
+
+def _load_sample(idx: int, preprocess: PreprocessResponse):
+    dataset = preprocess.data
+    key = dataset.im_files[idx]
+    sample = _sample_cache.get(key)
+    if sample is None:
+        sample = dataset[idx]
+        _sample_cache[key] = sample
+        if len(_sample_cache) > _SAMPLE_CACHE_SIZE:
+            _sample_cache.popitem(last=False)
+    else:
+        _sample_cache.move_to_end(key)
+    return sample
+
+
 @tensorleap_input_encoder('image', channel_dim=1)
 def input_encoder(idx: int, preprocess: PreprocessResponse) -> np.ndarray:
     """
@@ -69,7 +92,7 @@ def input_encoder(idx: int, preprocess: PreprocessResponse) -> np.ndarray:
     Returns:
         np.ndarray: Normalized image array.
     """
-    image = preprocess.data[idx][0].numpy().astype(np.float32)/255
+    image = _load_sample(idx, preprocess)[0].numpy().astype(np.float32)/255
     return image
 
 
@@ -151,7 +174,7 @@ def sample_metadata(idx: int, preprocessing: PreprocessResponse) -> dict:
     Returns:
         dict: Dictionary with metadata values.
     """
-    sample = preprocessing.data[idx]
+    sample = _load_sample(idx, preprocessing)
     image = (sample[0].numpy().transpose(1,2,0)*255).astype(np.uint8)
     gt = sample[1].numpy()
 
