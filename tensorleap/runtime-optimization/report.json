@@ -2,7 +2,10 @@
   "title": "Runtime optimization — yolov5_visdrone",
   "summary": "Each sample's image was decoded, resized and letterboxed twice (input encoder and metadata), and every worker imported ultralytics, pandas, seaborn, scipy and matplotlib that evaluation never uses. Both are fixed losslessly (generation 37.6 → 23.5 ms/sample, expected runtime −11.6%; 0.73 → 0.67 GB per worker, start-up 2.0 → 1.35 s), and the loss now accepts batches; what limits runtime now is the model itself (74% on this CPU), then the single JPEG decode + INTER_AREA resize (~15 ms/sample).",
   "priority": "memory",
-  "environment": {"server": "local k3d (http://localhost:4589)", "notes": "Offline numbers on a 14-core Apple Silicon laptop, CPU onnxruntime; the machine had other load (RAM < 20% free at start)."},
+  "environment": {
+    "server": "local k3d (http://localhost:4589)",
+    "notes": "Offline numbers on a 14-core Apple Silicon laptop, CPU onnxruntime; the machine had other load (RAM < 20% free at start)."
+  },
   "visualized_samples": 1000,
   "optimizations": [
     {
@@ -11,7 +14,9 @@
       "change": "The loss scores each sample of the batch on its own and returns one value per sample.",
       "evidence": "tl_perf fit exit 13: loss:yolov5_loss fails on a batch of 2.",
       "equivalence": "bit-identical at batch 1: 1536 values (tl_perf compare, exit 9 = no runtime gain; kept as a correctness fix). Own check: 24 random samples, batches 1/3/8, float32 and float16 inputs: equal to the old loss run one sample at a time.",
-      "before": "fails for batch > 1", "after": "batch support ok (fit exit 0)", "gain": "none (correctness)",
+      "before": "fails for batch > 1",
+      "after": "batch support ok (fit exit 0)",
+      "gain": "none (correctness)",
       "memory": "0.74 → 0.72 GB (noise)",
       "side_effects": "none measured",
       "commit": "1e1024a",
@@ -24,7 +29,9 @@
       "change": "box_iou from yolov5's own utils.metrics (bit-identical); pandas, seaborn, matplotlib and pyplot imported on first use in the vendored utils (same font/Agg setup then); code-loader's visualize imported inside the integration test.",
       "evidence": "profile M1: pandas, seaborn, matplotlib imported but never run; ultralytics run only in the metrics. Removing ultralytics alone saved nothing (run 004: shared dependencies stayed loaded); with the plotting libraries lazy too, none of them is imported by a worker.",
       "equivalence": "bit-identical: 1536 values (tl_perf compare --objective memory exit 0). Own check: ultralytics vs yolov5 box_iou on 20,000 random box-set pairs, 0 mismatches.",
-      "before": "0.73 GB per worker, start-up 2.02 s", "after": "0.63 GB per worker, start-up 1.31 s", "gain": "-13.3% footprint, -0.7 s start-up per worker, runtime -1.0%",
+      "before": "0.73 GB per worker, start-up 2.02 s",
+      "after": "0.63 GB per worker, start-up 1.31 s",
+      "gain": "-13.3% footprint, -0.7 s start-up per worker, runtime -1.0%",
       "memory": "0.73 → 0.63 GB per worker",
       "side_effects": "visualizers 5.1 → 7.0 ms per visualized sample in the fresh visualizer process (see trade-offs)",
       "commit": "23cefb3",
@@ -37,7 +44,9 @@
       "change": "Both read from a 2-entry cache keyed by the image file (Tensorleap runs a sample's encoders and metadata in one process); the cached tensors are never modified.",
       "evidence": "__getitem__ ran 2.0x per sample (34.4 ms/sample); each image file was read 2x per sample, in both processing orders.",
       "equivalence": "bit-identical: 1536 values (tl_perf compare exit 0). Own check against the original functions: 450 random samples, random call orders, 1,086 calls, 0 mismatches.",
-      "before": "37.6 ms/sample generation", "after": "23.5 ms/sample generation", "gain": "-10.7% expected runtime",
+      "before": "37.6 ms/sample generation",
+      "after": "23.5 ms/sample generation",
+      "gain": "-10.7% expected runtime",
       "memory": "0.63 → 0.67 GB per worker (+6.3%; the cache holds ≤ 2 decoded images ≈ 6 MB, the rest is within memory-pass noise)",
       "side_effects": "none measured",
       "commit": "3e026eb",
@@ -46,8 +55,18 @@
     }
   ],
   "tradeoffs": [
-    {"change": "lazy heavy imports", "memory": "-0.10 GB per worker", "runtime": "-1.0% expected; visualizers +2 ms per visualized sample", "decision": "kept: memory first, total runtime lower"},
-    {"change": "shared decode cache", "memory": "+0.04 GB per worker (measured; ≈ 6 MB held by the cache)", "runtime": "-10.7%", "decision": "kept: growth within the GREEN limit (10%)"}
+    {
+      "change": "lazy heavy imports",
+      "memory": "-0.10 GB per worker",
+      "runtime": "-1.0% expected; visualizers +2 ms per visualized sample",
+      "decision": "kept: memory first, total runtime lower"
+    },
+    {
+      "change": "shared decode cache",
+      "memory": "+0.04 GB per worker (measured; ≈ 6 MB held by the cache)",
+      "runtime": "-10.7%",
+      "decision": "kept: growth within the GREEN limit (10%)"
+    }
   ],
   "remaining_bottleneck": {
     "component": "model inference",
@@ -57,16 +76,43 @@
     "explanation": "The integration's own code is now 0.3x the model's inference per sample; only lossy changes (resize method, reduced decode) would cut the decode further."
   },
   "lossy_options": [
-    {"option": "Fix image_sharpness: the metadata multiplies a uint8 image by 255 (wraps around, inverting it) and converts RGB with COLOR_BGR2GRAY", "gain": "correct metadata; ≈ 1-2 ms/sample if computed on the contiguous uint8 image", "cost": "image_sharpness values change for every sample", "decision": "listed only (unattended run)"},
-    {"option": "Resize with INTER_LINEAR instead of INTER_AREA (or decode large JPEGs with cv2.IMREAD_REDUCED_COLOR_2)", "gain": "≈ 8 ms/sample, about -8% expected runtime", "cost": "model inputs change slightly; predictions, metrics and visualizations may differ", "decision": "listed only (unattended run)"},
-    {"option": "Remove the wall-clock time limit in non_max_suppression (metric, confusion matrix, bb_decoder)", "gain": "deterministic metrics (correctness)", "cost": "outputs change only on batches where the limit is hit today (later images silently get no detections)", "decision": "listed only (unattended run)"}
+    {
+      "option": "Fix image_sharpness: the metadata multiplies a uint8 image by 255 (wraps around, inverting it) and converts RGB with COLOR_BGR2GRAY",
+      "gain": "correct metadata; ≈ 1-2 ms/sample if computed on the contiguous uint8 image",
+      "cost": "image_sharpness values change for every sample",
+      "decision": "listed only (unattended run)"
+    },
+    {
+      "option": "Resize with INTER_LINEAR instead of INTER_AREA (or decode large JPEGs with cv2.IMREAD_REDUCED_COLOR_2)",
+      "gain": "≈ 8 ms/sample, about -8% expected runtime",
+      "cost": "model inputs change slightly; predictions, metrics and visualizations may differ",
+      "decision": "listed only (unattended run)"
+    },
+    {
+      "option": "Remove the wall-clock time limit in non_max_suppression (metric, confusion matrix, bb_decoder)",
+      "gain": "deterministic metrics (correctness)",
+      "cost": "outputs change only on batches where the limit is hit today (later images silently get no detections)",
+      "decision": "listed only (unattended run)"
+    }
   ],
-  "server_validation": {"mode": "smoke", "authorized_by_user": false, "status": "SUBMITTED", "job": "6b16f318c3a0c6e9bfd7966e",
-                        "notes": "smoke subset: 50 samples per state, taken evenly across each state; batch 1 (fit recommendation: CPU floor knee)"},
+  "server_validation": {
+    "mode": "smoke",
+    "authorized_by_user": false,
+    "status": "FINISHED",
+    "job": "6b16f42ec3a0c6e9bfd7967a",
+    "duration": "about 3 min (evaluate); push 6b16f318c3a0c6e9bfd7966e about 4 min",
+    "notes": "smoke subset: 50 samples per state, taken evenly across each state; batch 1 (fit recommendation: CPU floor knee). Server installed requirements.txt on Python 3.9.18 (torch 2.1.2, torchvision 0.16.2, onnxruntime 1.18.1, numpy 1.24.3, tensorflow 2.13.1); push tests of loss, metrics and visualizers passed; evaluate pods: restart count 0, no out-of-memory."
+  },
   "memory": {
     "status": "GREEN",
-    "reasons": ["footprint 0.67 GB per worker against a 36 GB budget (this machine's RAM); no out-of-memory symptom reported"],
-    "remaining_holder": {"target": "imports (torch, torchvision, cv2, onnx, code-loader) + the PyTorch YOLOv5 model loaded at import for ComputeLoss", "evidence": "imports 0.34 GB of the 0.67 GB footprint", "owner": "integration"},
+    "reasons": [
+      "footprint 0.67 GB per worker against a 36 GB budget (this machine's RAM); no out-of-memory symptom reported"
+    ],
+    "remaining_holder": {
+      "target": "imports (torch, torchvision, cv2, onnx, code-loader) + the PyTorch YOLOv5 model loaded at import for ComputeLoss",
+      "evidence": "imports 0.34 GB of the 0.67 GB footprint",
+      "owner": "integration"
+    },
     "notes": "budget is this machine's RAM; the server's memory was not measured"
   },
   "remaining_integration_issues": [
@@ -76,7 +122,11 @@
     "A full PyTorch YOLOv5 model (weights/yolov5s-visdrone.pt) is loaded at import in every worker only to give ComputeLoss its anchors and strides."
   ],
   "tensorleap_actions": [
-    {"need": "model inference is 74% of expected runtime on CPU; on this CPU batching does not help", "evidence": "floor: 85 ms/sample at batch 1, 86-131 ms/sample at batches 2-64", "impact": "a GPU worker, with a larger batch now that the loss accepts batches, would shorten evaluation most"}
+    {
+      "need": "model inference is 74% of expected runtime on CPU; on this CPU batching does not help",
+      "evidence": "floor: 85 ms/sample at batch 1, 86-131 ms/sample at batches 2-64",
+      "impact": "a GPU worker, with a larger batch now that the loss accepts batches, would shorten evaluation most"
+    }
   ],
   "coverage_caveats": [
     "Equivalence covers 16 snapshot samples per state plus the random checks named per change; metric branches for images with no ground truth or no predictions may not have run.",

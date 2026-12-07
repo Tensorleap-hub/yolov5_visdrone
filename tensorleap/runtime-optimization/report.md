@@ -99,7 +99,7 @@ Options that would change outputs; none is applied without your consent.
 
 ### Server check
 
-A small smoke run on the Tensorleap server, to confirm the changed integration runs there: **SUBMITTED** (job `6b16f318c3a0c6e9bfd7966e`). smoke subset: 50 samples per state, taken evenly across each state; batch 1 (fit recommendation: CPU floor knee)
+A small smoke run on the Tensorleap server, to confirm the changed integration runs there: **FINISHED** (job `6b16f42ec3a0c6e9bfd7967a`, about 3 min (evaluate); push 6b16f318c3a0c6e9bfd7966e about 4 min). smoke subset: 50 samples per state, taken evenly across each state; batch 1 (fit recommendation: CPU floor knee). Server installed requirements.txt on Python 3.9.18 (torch 2.1.2, torchvision 0.16.2, onnxruntime 1.18.1, numpy 1.24.3, tensorflow 2.13.1); push tests of loss, metrics and visualizers passed; evaluate pods: restart count 0, no out-of-memory.
 
 ### Not verified
 
