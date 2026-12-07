@@ -1,0 +1,7 @@
+# tl_perf measurement artifacts: large and machine-specific. Only the deliverables are kept.
+*
+!.gitignore
+!report.md
+!report.json
+!optimization-log.md
+!static.json

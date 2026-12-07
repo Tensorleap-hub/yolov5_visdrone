@@ -1,0 +1,10 @@
+[
+ {"handler": "metadata:metadata", "code": "A", "message": "calls preprocessing.data[idx] (full JPEG decode + resize + letterbox) again; input_encoder already decoded the same image"},
+ {"handler": "gt:classes", "code": "K", "message": "builds a boolean mask over the whole state (data.batch == idx) and loops over every row in Python to find the one row whose batch index equals idx"},
+ {"handler": "loss:yolov5_loss", "code": "D", "message": "gt.squeeze(0) and ComputeLoss sum the batch into one value: fails or is wrong for batch > 1"},
+ {"handler": "loss:yolov5_loss", "code": "M12", "message": "a full PyTorch YOLOv5 model (weights/yolov5s-visdrone.pt) is loaded at import only to give ComputeLoss its anchors/strides/hyperparameters"},
+ {"handler": "metadata:metadata", "code": "new", "message": "BUG (value): sample[0] is uint8; `* 255` wraps around in uint8 and the RGB image goes through COLOR_BGR2GRAY, so image_sharpness is computed on an inverted, channel-swapped gray image"},
+ {"handler": "metric:per_sample_metrics", "code": "T", "message": "yolov5 non_max_suppression stops after a wall-clock time limit (0.3 s + 0.03 s x batch): on a slow or busy CPU later images in the batch silently get no detections"},
+ {"handler": "metric:Confusion Matrix", "code": "new", "message": "registered with @tensorleap_custom_metric but not wired in the integration test, so tl_perf does not profile it"},
+ {"handler": "input:image", "code": "M1", "message": "yolov5 utils import pandas, matplotlib, seaborn, requests, ultralytics (box_iou) at module level; evaluation uses none of their plotting code"}
+]
