@@ -72,6 +72,20 @@ This ensures compatibility with Tensorleap’s ONNX pipeline.
 
 ---
 
+## Tensorleap runner setup (GPU runner, `/home/ubuntu/tensorleap/data`)
+
+`data/VisDrone.yaml` on this branch points at `/home/ubuntu/tensorleap/data/VisDrone/`. The dataset is public and
+needs no credentials. The first local run downloads it there (train, val and test-dev zips, ~1.9 GB, plus
+test-challenge) and converts the labels; run it before pushing, because the platform reads the same folder:
+
+```bash
+python leap_integration.py          # downloads + converts on the first run, then runs the integration test
+leap push -m weights/yolov5s-visdrone.onnx --batch 1 --eval   # the model is committed
+```
+
+Expected after the download: `VisDrone2019-DET-{train,val,test-dev}/{images,annotations,labels}`
+(6,471 / 548 / 1,610 images). On a laptop, change `path` in `data/VisDrone.yaml` to your own data folder.
+
 ## 🚀 Pushing to Tensorleap
 Once local validation passes:
 ```
