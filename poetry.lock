@@ -116,14 +116,14 @@ files = [
 
 [[package]]
 name = "code-loader"
-version = "1.0.201"
+version = "1.0.223"
 description = ""
 optional = false
 python-versions = "<3.13,>=3.8"
 groups = ["main"]
 files = [
-    {file = "code_loader-1.0.201-py3-none-any.whl", hash = "sha256:9f282200b4925fab993fed0c0ea45f65df2ba01a91923d02b9a8e74e344c4625"},
-    {file = "code_loader-1.0.201.tar.gz", hash = "sha256:1530ac2fd7b4cf7044c475f9884eabc37cf8cfd816ab14fd8a0c13ec65b0d262"},
+    {file = "code_loader-1.0.223-py3-none-any.whl", hash = "sha256:d64325d4d498ef5004ac4ad1733af81a62ce91388afea6fa4f054e54a06fcda5"},
+    {file = "code_loader-1.0.223.tar.gz", hash = "sha256:f4f8e791729ad634b03b6c49f574d6f1a41cdd2c27db463c6bfe3914e3b44db8"},
 ]
 
 [package.dependencies]
@@ -1970,4 +1970,4 @@ type = ["pytest-mypy"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.9,<3.11"
-content-hash = "63b8ec2b79aaed391ef105ef16f554f11ba752c1059adeb63d84944d557058ae"
+content-hash = "3437897313bbe32bce40202b2f960b5d9f0cb81c30e505475758a7a2ae3851d1"
