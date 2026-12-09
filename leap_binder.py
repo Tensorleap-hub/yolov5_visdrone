@@ -55,7 +55,9 @@ def preprocess_func_leap() -> List[PreprocessResponse]:
                 shuffle=False,
             )
 
-        responses.append(PreprocessResponse(data=dataset, length=(len(dataset))))
+        # Research (Tom 2026-12-09): RESEARCH_REPEAT dummy ids per image so a run lasts 15-30 min; id i is image
+        # i % len(dataset); repeats > 0 get seeded noise in the input encoder (_research_base_idx, _research_noise).
+        responses.append(PreprocessResponse(data=dataset, length=(len(dataset)) * RESEARCH_REPEAT))
     return responses
 
 # The input encoder and the metadata of one sample both need the decoded, resized and
@@ -65,9 +67,38 @@ def preprocess_func_leap() -> List[PreprocessResponse]:
 _SAMPLE_CACHE_SIZE = 2
 _sample_cache = OrderedDict()
 
+RESEARCH_REPEAT = max(1, int(CONFIG.get("research_repeat", 1)))
+
+
+def _research_base_idx(idx: int, preprocess: PreprocessResponse) -> int:
+    """Research: the real image index of a (possibly repeated) sample id."""
+    return int(idx) % len(preprocess.data)
+
+
+_RESEARCH_NOISE_STRIDE = 4099
+_research_noise_buf = None
+
+
+def _research_noise(image_u8: np.ndarray, idx: int, preprocess: PreprocessResponse) -> np.ndarray:
+    """Research: a repeated id (repeat r > 0) gets seeded uint8 noise of 0-2 levels, saturated, so repeats differ
+    but stay 8-bit images; repeat 0 is the original sample. One seeded buffer per process; repeat r reads it at
+    offset r * _RESEARCH_NOISE_STRIDE (no per-sample generation)."""
+    global _research_noise_buf
+    rep = int(idx) // len(preprocess.data)
+    if rep == 0:
+        return image_u8
+    flat = np.ascontiguousarray(image_u8).reshape(-1, image_u8.shape[-1])   # 2-D for OpenCV (CHW has >512 "channels")
+    need = flat.size + RESEARCH_REPEAT * _RESEARCH_NOISE_STRIDE
+    if _research_noise_buf is None or _research_noise_buf.size < need:
+        _research_noise_buf = np.random.default_rng(12345).integers(0, 3, need, dtype=np.uint8)
+    off = rep * _RESEARCH_NOISE_STRIDE
+    noise = _research_noise_buf[off:off + flat.size].reshape(flat.shape)
+    return cv2.add(flat, noise).reshape(image_u8.shape)
+
 
 def _load_sample(idx: int, preprocess: PreprocessResponse):
     dataset = preprocess.data
+    idx = _research_base_idx(idx, preprocess)
     key = dataset.im_files[idx]
     sample = _sample_cache.get(key)
     if sample is None:
@@ -92,7 +123,7 @@ def input_encoder(idx: int, preprocess: PreprocessResponse) -> np.ndarray:
     Returns:
         np.ndarray: Normalized image array.
     """
-    image = _load_sample(idx, preprocess)[0].numpy().astype(np.float32)/255
+    image = _research_noise(_load_sample(idx, preprocess)[0].numpy(), idx, preprocess).astype(np.float32)/255
     return image
 
 
@@ -108,7 +139,7 @@ def gt_encoder(idx: int, preprocessing: PreprocessResponse) -> np.ndarray:
     Returns:
         np.ndarray: Array of adjusted bounding boxes in [cls, x, y, w, h] format.
     """
-    mask = preprocessing.data.batch==idx
+    mask = preprocessing.data.batch==_research_base_idx(idx, preprocessing)
     img_size = preprocessing.data.img_size
     labels_arr = []
     for i, is_selected in enumerate(mask):

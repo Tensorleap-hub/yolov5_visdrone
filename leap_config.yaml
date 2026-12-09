@@ -2,3 +2,4 @@ image_size: 1024
 data_yaml_path: "data/VisDrone.yaml"
 torch_model_weights_name: "yolov5s-visdrone.pt"
 max_num_of_objects: 500
+research_repeat: 7  # research (Tom 2026-12-09): each split repeated 7x; repeats > 0 get seeded noise in the input encoder
